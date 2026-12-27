@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#141413" />
+  <title>Kelli-AI — Élő videohívás</title>
+  <style>
+    :root {
+      --bg: #121211;
+      --panel: rgba(28, 27, 25, 0.82);
+      --text: #f5f3ef;
+      --muted: #b9b4ab;
+      --accent: #38d399;
+      --danger: #e05252;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .call-screen {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+      background: radial-gradient(circle at 50% 20%, #2a2723 0%, #121211 70%);
+    }
+    .media-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 20%;
+      z-index: 0;
+      transform: scale(1.03);
+      animation: subtleBreath 7s ease-in-out infinite;
+    }
+    @keyframes subtleBreath {
+      0%, 100% { transform: scale(1.02) translateY(0px); }
+      50% { transform: scale(1.05) translateY(-6px); }
+    }
+    .vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background:
+        linear-gradient(to bottom, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.08) 35%, rgba(0,0,0,0.78) 100%);
+      pointer-events: none;
+    }
+    .top-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 8px;
+    }
+    .caller {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid rgba(255,255,255,0.35);
+    }
+    .caller-name { font-weight: 600; font-size: 16px; line-height: 1.15; }
+    .caller-status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+    .badge {
+      font-size: 11px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--muted);
+      backdrop-filter: blur(8px);
+    }
+    .bottom-stack {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .caption-box {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 12px 14px;
+      backdrop-filter: blur(10px);
+    }
+    .caption-speaker { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .caption-text { font-size: 15px; line-height: 1.35; min-height: 40px; }
+    canvas#wave {
+      width: 100%;
+      height: 36px;
+      display: block;
+      margin-top: 8px;
+    }
+    .chat-row {
+      display: none;
+      gap: 8px;
+    }
+    .chat-row.open { display: flex; }
+    .chat-row input {
+      flex: 1;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+    .chat-row button {
+      border: 0;
+      border-radius: 999px;
+      padding: 0 16px;
+      background: var(--accent);
+      color: #0b1410;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 4px 6px 0;
+    }
+    .btn {
+      height: 54px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 18px;
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+    }
+    .btn.active { outline: 2px solid var(--accent); }
+    .btn.end { background: var(--danger); border-color: transparent; }
+  </style>
+</head>
+<body>
+  <main class="call-screen">
+    <video id="bgVideo" class="media-bg" autoplay loop muted playsinline poster="assets/kelli-photo.jpg">
+      <source src="assets/kelli-loop.mp4" type="video/mp4" />
+    </video>
+    <div class="vignette"></div>
+
+    <header class="top-bar">
+      <div class="caller">
+        <img class="avatar" src="assets/kelli-photo.jpg" alt="Kelli-AI" />
+        <div>
+          <div class="caller-name">Kelli-AI</div>
+          <div class="caller-status"><span class="dot" id="statusDot"></span><span id="statusText">Élő videohívás · Online</span></div>
+        </div>
+      </div>
+      <div class="badge">PWA v0.1</div>
+    </header>
+
+    <section class="bottom-stack">
+      <div class="caption-box">
+        <div class="caption-speaker">Kelli:</div>
+        <div class="caption-text" id="captionText">Szia! Örülök, hogy itt vagy. Miről beszélgessünk ma?</div>
+        <canvas id="wave" width="600" height="72"></canvas>
+      </div>
+
+      <form class="chat-row" id="chatForm">
+        <input id="chatInput" type="text" placeholder="Írj üzenetet..." autocomplete="off" />
+        <button type="submit">Küld</button>
+      </form>
+
+      <nav class="controls" aria-label="Hívásvezérlők">
+        <button class="btn" id="micBtn" title="Mikrofon">🎙️</button>
+        <button class="btn active" id="camBtn" title="Videó/Loop">📹</button>
+        <button class="btn" id="chatBtn" title="Chat">💬</button>
+        <button class="btn end" id="endBtn" title="Bontás">📞</button>
+      </nav>
+    </section>
+  </main>
+
+  <script>
+    const captionEl = document.getElementById("captionText");
+    const statusText = document.getElementById("statusText");
+    const statusDot = document.getElementById("statusDot");
+    const bgVideo = document.getElementById("bgVideo");
+    const micBtn = document.getElementById("micBtn");
+    const camBtn = document.getElementById("camBtn");
+    const chatBtn = document.getElementById("chatBtn");
+    const endBtn = document.getElementById("endBtn");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const wave = document.getElementById("wave");
+    const ctx = wave.getContext("2d");
+
+    // Ide kösd be a saját backend/API végpontodat (kulcsot NE tegyél a frontendbe)
+    const BACKEND_URL = "";
+
+    let speakingLevel = 0.15;
+    let callActive = true;
+
+    function speakHungarian(text) {
+      captionEl.textContent = text;
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "hu-HU";
+      u.onstart = () => { speakingLevel = 0.95; };
+      u.onend = () => { speakingLevel = 0.12; };
+      window.speechSynthesis.speak(u);
+    }
+
+    async function askCompanion(userText) {
+      statusText.textContent = "Gondolkodik...";
+      if (!BACKEND_URL) {
+        const reply = `Hallottam: „${userText}”. Ha rákötöd a backendet, innen már élőben válaszolok.`;
+        statusText.textContent = "Élő videohívás · Online";
+        speakHungarian(reply);
+        return;
+      }
+      try {
+        const res = await fetch(BACKEND_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: userText })
+        });
+        const data = await res.json();
+        statusText.textContent = "Élő videohívás · Online";
+        speakHungarian(data.reply || "Nem jött válasz.");
+      } catch {
+        statusText.textContent = "Kapcsolati hiba";
+        speakHungarian("Nem értem el a szervert.");
+      }
+    }
+
+    chatBtn.addEventListener("click", () => {
+      chatForm.classList.toggle("open");
+      chatBtn.classList.toggle("active");
+      if (chatForm.classList.contains("open")) chatInput.focus();
+    });
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = chatInput.value.trim();
+      if (!val) return;
+      chatInput.value = "";
+      askCompanion(val);
+    });
+
+    camBtn.addEventListener("click", () => {
+      const hidden = bgVideo.style.opacity === "0";
+      bgVideo.style.opacity = hidden ? "1" : "0";
+      camBtn.classList.toggle("active", hidden);
+    });
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null;
+    if (SpeechRec) {
+      rec = new SpeechRec();
+      rec.lang = "hu-HU";
+      rec.interimResults = false;
+      rec.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        askCompanion(transcript);
+      };
+      rec.onend = () => micBtn.classList.remove("active");
+    }
+
+    micBtn.addEventListener("click", () => {
+      if (!rec) {
+        chatForm.classList.add("open");
+        chatInput.focus();
+        return;
+      }
+      micBtn.classList.add("active");
+      rec.start();
+    });
+
+    endBtn.addEventListener("click", () => {
+      callActive = !callActive;
+      window.speechSynthesis?.cancel();
+      speakingLevel = 0;
+      statusDot.style.background = callActive ? "var(--accent)" : "var(--danger)";
+      statusText.textContent = callActive ? "Élő videohívás · Online" : "Hívás bontva";
+      captionEl.textContent = callActive
+        ? "Újracsatlakozva. Miről beszélgessünk?"
+        : "A hívás véget ért. Nyomd meg a piros gombot az újraindításhoz.";
+    });
+
+    function drawWave() {
+      const w = wave.width;
+      const h = wave.height;
+      ctx.clearRect(0, 0, w, h);
+      const bars = 44;
+      const gap = w / bars;
+      const t = performance.now() * 0.006;
+      for (let i = 0; i < bars; i++) {
+        const env = Math.sin((i / bars) * Math.PI);
+        const amp = callActive
+          ? (0.12 + speakingLevel * Math.abs(Math.sin(t + i * 0.45))) * env
+          : 0.05 * env;
+        const barH = Math.max(4, amp * h);
+        ctx.fillStyle = "rgba(120, 225, 255, 0.85)";
+        ctx.fillRect(i * gap + 2, (h - barH) / 2, Math.max(2, gap - 4), barH);
+      }
+      requestAnimationFrame(drawWave);
+    }
+    drawWave();
+  </script>
+</body>
+</html>
